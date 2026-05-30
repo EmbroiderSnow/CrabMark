@@ -13,6 +13,14 @@ pub fn handle_event(app: &mut AppState, event: Event) -> Result<bool, CrabError>
     }
     match key.code {
         KeyCode::Char('q') | KeyCode::Esc => return Ok(true),
+        KeyCode::Down | KeyCode::Char('j') if app.focus == Focus::Toc => {
+            if !app.layout.toc.is_empty() {
+                app.toc_index = (app.toc_index + 1).min(app.layout.toc.len() - 1);
+            }
+        }
+        KeyCode::Up | KeyCode::Char('k') if app.focus == Focus::Toc => {
+            app.toc_index = app.toc_index.saturating_sub(1);
+        }
         KeyCode::Down | KeyCode::Char('j') => app.scroll_by(1),
         KeyCode::Up | KeyCode::Char('k') => app.scroll_by(-1),
         KeyCode::PageDown | KeyCode::Char(' ') => app.page_down(),

@@ -1,6 +1,7 @@
 use ratatui::{
     layout::{Constraint, Direction, Layout, Rect},
     prelude::Frame,
+    style::{Modifier, Style},
     text::{Line, Span},
     widgets::{Block, Borders, Clear, List, ListItem, Paragraph, Wrap},
 };
@@ -57,9 +58,16 @@ fn draw_toc(frame: &mut Frame<'_>, app: &AppState, area: Rect) {
         .layout
         .toc
         .iter()
-        .map(|item| {
+        .enumerate()
+        .map(|(index, item)| {
             let indent = " ".repeat(usize::from(item.level.saturating_sub(1)) * 2);
-            ListItem::new(format!("{indent}{}", item.title))
+            let marker = if index == app.toc_index { "> " } else { "  " };
+            let item = ListItem::new(format!("{marker}{indent}{}", item.title));
+            if index == app.toc_index {
+                item.style(Style::default().add_modifier(Modifier::REVERSED))
+            } else {
+                item
+            }
         })
         .collect::<Vec<_>>();
     frame.render_widget(
