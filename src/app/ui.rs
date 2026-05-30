@@ -46,6 +46,10 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut AppState) {
     if app.show_toc {
         draw_toc(frame, app, body_chunks[0]);
     }
+    let content_width = usize::from(body_chunks[1].width.saturating_sub(2)).max(1);
+    if app.relayout_requested || app.options.width != content_width {
+        app.relayout_for_width(content_width);
+    }
     draw_content(frame, app, body_chunks[1]);
     draw_status(frame, app, chunks[2]);
     if app.show_help {

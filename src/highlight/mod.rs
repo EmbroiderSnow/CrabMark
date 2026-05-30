@@ -33,13 +33,32 @@ impl Highlighter {
         line: &str,
         language: Option<&str>,
     ) -> Result<Vec<RenderSpan>, CrabError> {
+        Ok(self
+            .highlight_block(std::iter::once(line), language)?
+            .pop()
+            .unwrap_or_default())
+    }
+
+    pub fn highlight_block<'a, I>(
+        &self,
+        lines: I,
+        language: Option<&str>,
+    ) -> Result<Vec<Vec<RenderSpan>>, CrabError>
+    where
+        I: IntoIterator<Item = &'a str>,
+    {
         let Some(language) = language else {
-            return Ok(vec![RenderSpan::new(line, StyleKind::CodeBlock)]);
+            return Ok(lines
+                .into_iter()
+                .map(|line| vec![RenderSpan::new(line, StyleKind::CodeBlock)])
+                .collect());
         };
-        let syntax = self
-            .syntaxes
-            .find_syntax_by_token(language)
-            .unwrap_or_else(|| self.syntaxes.find_syntax_plain_text());
+        let Some(syntax) = self.syntaxes.find_syntax_by_token(language) else {
+            return Ok(lines
+                .into_iter()
+                .map(|line| vec![RenderSpan::new(line, StyleKind::CodeBlock)])
+                .collect());
+        };
         let theme = self
             .themes
             .themes
@@ -47,18 +66,28 @@ impl Highlighter {
             .or_else(|| self.themes.themes.values().next())
             .ok_or_else(|| CrabError::Highlight("no syntect theme available".to_string()))?;
         let mut highlighter = HighlightLines::new(syntax, theme);
-        let ranges: Vec<(Style, &str)> = highlighter
-            .highlight_line(line, &self.syntaxes)
-            .map_err(|err| CrabError::Highlight(err.to_string()))?;
-        Ok(ranges
+        lines
             .into_iter()
-            .map(|(style, text)| {
-                RenderSpan::new(
-                    text,
-                    StyleKind::Syntax(style.foreground.r, style.foreground.g, style.foreground.b),
-                )
+            .map(|line| {
+                let ranges: Vec<(Style, &str)> =
+                    highlighter
+                        .highlight_line(line, &self.syntaxes)
+                        .map_err(|err| CrabError::Highlight(err.to_string()))?;
+                Ok(ranges
+                    .into_iter()
+                    .map(|(style, text)| {
+                        RenderSpan::new(
+                            text,
+                            StyleKind::Syntax(
+                                style.foreground.r,
+                                style.foreground.g,
+                                style.foreground.b,
+                            ),
+                        )
+                    })
+                    .collect())
             })
-            .collect())
+            .collect()
     }
 }
 

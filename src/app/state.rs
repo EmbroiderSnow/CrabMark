@@ -27,6 +27,7 @@ pub struct AppState {
     pub highlighter: Highlighter,
     pub show_help: bool,
     pub toc_index: usize,
+    pub relayout_requested: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -75,6 +76,7 @@ impl AppState {
             highlighter,
             show_help: false,
             toc_index: 0,
+            relayout_requested: false,
         }
     }
 
@@ -108,7 +110,13 @@ impl AppState {
             );
             self.search.rebuild(&self.layout);
             self.scroll = self.scroll.min(self.max_scroll());
+            self.toc_index = self.toc_index.min(self.layout.toc.len().saturating_sub(1));
+            self.relayout_requested = false;
         }
+    }
+
+    pub fn request_relayout(&mut self) {
+        self.relayout_requested = true;
     }
 
     pub fn reload(&mut self) -> Result<(), CrabError> {
@@ -125,6 +133,7 @@ impl AppState {
         );
         self.search.rebuild(&self.layout);
         self.scroll = self.scroll.min(self.max_scroll());
+        self.toc_index = self.toc_index.min(self.layout.toc.len().saturating_sub(1));
         Ok(())
     }
 

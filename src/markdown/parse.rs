@@ -46,6 +46,10 @@ enum Context {
     BlockQuote {
         blocks: Vec<Block>,
     },
+    FootnoteDefinition {
+        name: String,
+        blocks: Vec<Block>,
+    },
     CodeBlock {
         language: Option<String>,
         code: String,
@@ -163,7 +167,11 @@ fn start_tag(stack: &mut Vec<Context>, tag: Tag<'_>) {
         | Tag::DefinitionListDefinition
         | Tag::Superscript
         | Tag::Subscript => {}
-        Tag::FootnoteDefinition(_) | Tag::MetadataBlock(_) => {}
+        Tag::FootnoteDefinition(name) => stack.push(Context::FootnoteDefinition {
+            name: name.into_string(),
+            blocks: Vec::new(),
+        }),
+        Tag::MetadataBlock(_) => {}
     }
 }
 
@@ -322,8 +330,18 @@ fn end_tag(stack: &mut Vec<Context>, tag: TagEnd) -> Result<(), CrabError> {
                 _ => {}
             }
         }
+        TagEnd::FootnoteDefinition => {
+            let Context::FootnoteDefinition { name, blocks } = pop(stack)? else {
+                return mismatch("footnote definition");
+            };
+            let text = blocks
+                .iter()
+                .map(super::plain::block_text)
+                .collect::<Vec<_>>()
+                .join(" ");
+            attach_block(stack, Block::Html(format!("[^{name}]: {text}")));
+        }
         TagEnd::HtmlBlock
-        | TagEnd::FootnoteDefinition
         | TagEnd::DefinitionList
         | TagEnd::DefinitionListTitle
         | TagEnd::DefinitionListDefinition
@@ -369,7 +387,8 @@ fn attach_block(stack: &mut [Context], block: Block) {
     match stack.last_mut() {
         Some(Context::Root { blocks })
         | Some(Context::ListItem { blocks, .. })
-        | Some(Context::BlockQuote { blocks }) => blocks.push(block),
+        | Some(Context::BlockQuote { blocks })
+        | Some(Context::FootnoteDefinition { blocks, .. }) => blocks.push(block),
         _ => {}
     }
 }
@@ -484,5 +503,13 @@ mod tests {
         assert_eq!(alignments, &[TableAlignment::Left, TableAlignment::Right]);
         assert_eq!(headers.len(), 2);
         assert_eq!(rows.len(), 1);
+    }
+
+    #[test]
+    fn parses_footnote_definition_as_fallback_block() {
+        let doc = parse_markdown("Body[^a]\n\n[^a]: Footnote text").unwrap();
+        assert_eq!(doc.blocks.len(), 2);
+        assert!(matches!(doc.blocks[1], Block::Html(_)));
+        assert!(super::super::plain::block_text(&doc.blocks[1]).contains("Footnote text"));
     }
 }

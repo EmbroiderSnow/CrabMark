@@ -36,9 +36,6 @@ pub fn split_slides(document: &Document) -> Vec<Document> {
     }
     slides.push(Document { blocks: current });
     slides
-        .into_iter()
-        .filter(|slide| !slide.blocks.is_empty())
-        .collect()
 }
 
 pub fn run_presentation(
@@ -127,5 +124,12 @@ mod tests {
         let doc = parse_markdown("# A\n\n---\n\n# B").unwrap();
         let slides = split_slides(&doc);
         assert_eq!(slides.len(), 2);
+    }
+
+    #[test]
+    fn empty_document_still_has_one_slide() {
+        let slides = split_slides(&Document { blocks: Vec::new() });
+        assert_eq!(slides.len(), 1);
+        assert!(slides[0].blocks.is_empty());
     }
 }

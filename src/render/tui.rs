@@ -63,30 +63,64 @@ pub fn search_line(line: &RenderLine, ranges: &[(usize, usize)]) -> RenderLine {
     if ranges.is_empty() {
         return line.clone();
     }
-    let text = line.plain_text();
     let mut spans = Vec::new();
-    let mut cursor = 0;
-    for (start, end) in ranges {
-        if *start > cursor {
+    let mut global_start = 0usize;
+    let mut sorted_ranges = ranges.to_vec();
+    sorted_ranges.sort_unstable();
+
+    for span in &line.spans {
+        let span_end = global_start + span.text.len();
+        let mut local_cursor = 0usize;
+
+        for (range_start, range_end) in &sorted_ranges {
+            if *range_end <= global_start || *range_start >= span_end {
+                continue;
+            }
+            let local_start = range_start.saturating_sub(global_start);
+            let local_end = (*range_end).min(span_end) - global_start;
+            if local_start > local_cursor {
+                spans.push(crate::layout::RenderSpan::new(
+                    &span.text[local_cursor..local_start],
+                    span.style,
+                ));
+            }
             spans.push(crate::layout::RenderSpan::new(
-                &text[cursor..*start],
-                StyleKind::Normal,
+                &span.text[local_start..local_end],
+                StyleKind::SearchMatch,
+            ));
+            local_cursor = local_end;
+        }
+
+        if local_cursor < span.text.len() {
+            spans.push(crate::layout::RenderSpan::new(
+                &span.text[local_cursor..],
+                span.style,
             ));
         }
-        spans.push(crate::layout::RenderSpan::new(
-            &text[*start..*end],
-            StyleKind::SearchMatch,
-        ));
-        cursor = *end;
-    }
-    if cursor < text.len() {
-        spans.push(crate::layout::RenderSpan::new(
-            &text[cursor..],
-            StyleKind::Normal,
-        ));
+        global_start = span_end;
     }
     RenderLine {
         spans,
         source: line.source.clone(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::layout::{LineSource, RenderSpan};
+
+    #[test]
+    fn search_overlay_preserves_non_matching_styles() {
+        let line = RenderLine {
+            spans: vec![
+                RenderSpan::new("Hello ", StyleKind::Heading(1)),
+                RenderSpan::new("Rust", StyleKind::Link),
+            ],
+            source: LineSource::Block,
+        };
+        let highlighted = search_line(&line, &[(6, 10)]);
+        assert_eq!(highlighted.spans[0].style, StyleKind::Heading(1));
+        assert_eq!(highlighted.spans[1].style, StyleKind::SearchMatch);
     }
 }

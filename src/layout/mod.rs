@@ -207,17 +207,21 @@ impl LayoutBuilder<'_> {
             line_index,
         });
         if level == 1 {
-            self.lines.push(RenderLine {
-                spans: inline_spans(
-                    content,
-                    StyleKind::Heading(level),
-                    self.options.show_link_urls,
-                ),
-                source: LineSource::Heading {
+            let spans = inline_spans(
+                content,
+                StyleKind::Heading(level),
+                self.options.show_link_urls,
+            );
+            self.lines.extend(wrap::wrap_styled_spans(
+                &spans,
+                self.options.width,
+                0,
+                0,
+                LineSource::Heading {
                     level,
                     title: title.clone(),
                 },
-            });
+            ));
             self.lines.push(RenderLine {
                 spans: vec![RenderSpan::new(
                     width::repeat_to_width(
@@ -229,19 +233,21 @@ impl LayoutBuilder<'_> {
                 source: LineSource::Separator,
             });
         } else {
-            let mut spans = vec![RenderSpan::new(
-                format!("{} ", "#".repeat(usize::from(level))),
-                StyleKind::Heading(level),
-            )];
+            let prefix = format!("{} ", "#".repeat(usize::from(level)));
+            let indent = width::display_width(&prefix);
+            let mut spans = vec![RenderSpan::new(prefix, StyleKind::Heading(level))];
             spans.extend(inline_spans(
                 content,
                 StyleKind::Heading(level),
                 self.options.show_link_urls,
             ));
-            self.lines.push(RenderLine {
-                spans,
-                source: LineSource::Heading { level, title },
-            });
+            self.lines.extend(wrap::wrap_styled_spans(
+                &spans,
+                self.options.width,
+                0,
+                indent,
+                LineSource::Heading { level, title },
+            ));
         }
         self.blank();
     }
@@ -436,5 +442,25 @@ pub fn align_text(text: &str, alignment: TableAlignment, width: usize) -> String
             format!("{}{}{}", " ".repeat(left), text, " ".repeat(right))
         }
         TableAlignment::Left | TableAlignment::None => format!("{}{}", text, " ".repeat(pad)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::markdown::parse::parse_markdown;
+
+    #[test]
+    fn headings_wrap_to_layout_width() {
+        let doc = parse_markdown(
+            "## This heading is deliberately long enough to wrap across several terminal rows",
+        )
+        .unwrap();
+        let layout = layout_document(&doc, &LayoutOptions::for_test_width(24), None);
+        assert!(layout
+            .lines
+            .iter()
+            .all(|line| width::display_width(&line.plain_text()) <= 24));
+        assert!(layout.lines.len() > 1);
     }
 }

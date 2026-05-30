@@ -39,7 +39,10 @@ pub fn handle_event(app: &mut AppState, event: Event) -> Result<bool, CrabError>
             app.search.previous();
             app.jump_to_current_match();
         }
-        KeyCode::Char('t') => app.show_toc = !app.show_toc,
+        KeyCode::Char('t') => {
+            app.show_toc = !app.show_toc;
+            app.request_relayout();
+        }
         KeyCode::Tab => {
             app.focus = if app.focus == Focus::Toc {
                 Focus::Content
@@ -47,6 +50,7 @@ pub fn handle_event(app: &mut AppState, event: Event) -> Result<bool, CrabError>
                 Focus::Toc
             };
             app.show_toc = true;
+            app.request_relayout();
         }
         KeyCode::Char('r') => app.reload()?,
         KeyCode::Char('?') => app.show_help = !app.show_help,

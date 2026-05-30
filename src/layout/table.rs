@@ -18,14 +18,14 @@ pub fn layout_table(
     if column_count == 0 {
         return Vec::new();
     }
-    if width < column_count.saturating_mul(4).saturating_add(1) {
-        return compact_table(headers, rows);
+    if width < column_count.saturating_mul(8).saturating_add(1) {
+        return compact_table(headers, rows, width);
     }
 
     let mut col_widths = desired_widths(column_count, headers, rows);
     shrink_widths(&mut col_widths, width);
     if table_width(&col_widths) > width {
-        return compact_table(headers, rows);
+        return compact_table(headers, rows, width);
     }
 
     let mut lines = Vec::new();
@@ -151,7 +151,11 @@ fn wrap_plain_cell(text: &str, width: usize) -> Vec<String> {
     .collect()
 }
 
-fn compact_table(headers: &[Vec<Inline>], rows: &[Vec<Vec<Inline>>]) -> Vec<RenderLine> {
+fn compact_table(
+    headers: &[Vec<Inline>],
+    rows: &[Vec<Vec<Inline>>],
+    width: usize,
+) -> Vec<RenderLine> {
     let mut lines = vec![RenderLine {
         spans: vec![RenderSpan::new("Table:", StyleKind::TableHeader)],
         source: LineSource::Table,
@@ -160,23 +164,31 @@ fn compact_table(headers: &[Vec<Inline>], rows: &[Vec<Vec<Inline>>]) -> Vec<Rend
         .iter()
         .map(|cell| plain::inlines_text(cell))
         .collect();
+    let row_indent = 2.min(width.saturating_sub(1));
+    let detail_indent = 4.min(width.saturating_sub(1));
     for (row_index, row) in rows.iter().enumerate() {
-        lines.push(RenderLine {
-            spans: vec![RenderSpan::new(
-                format!("  Row {}:", row_index + 1),
+        lines.extend(wrap::wrap_styled_spans(
+            &[RenderSpan::new(
+                format!("Row {}:", row_index + 1),
                 StyleKind::Dim,
             )],
-            source: LineSource::Table,
-        });
+            width.max(1),
+            row_indent,
+            row_indent,
+            LineSource::Table,
+        ));
         for (cell_index, cell) in row.iter().enumerate() {
             let label = labels.get(cell_index).map_or("Column", String::as_str);
-            lines.push(RenderLine {
-                spans: vec![RenderSpan::new(
-                    format!("    {label}: {}", plain::inlines_text(cell)),
+            lines.extend(wrap::wrap_styled_spans(
+                &[RenderSpan::new(
+                    format!("{label}: {}", plain::inlines_text(cell)),
                     StyleKind::Normal,
                 )],
-                source: LineSource::Table,
-            });
+                width.max(1),
+                detail_indent,
+                detail_indent,
+                LineSource::Table,
+            ));
         }
     }
     lines
@@ -201,5 +213,8 @@ mod tests {
         assert!(wide[0].plain_text().starts_with('┌'));
         let narrow = layout_table(&[], &headers, &rows, 6, TableStrategy::WrapCells);
         assert_eq!(narrow[0].plain_text(), "Table:");
+        assert!(narrow
+            .iter()
+            .all(|line| width::display_width(&line.plain_text()) <= 6));
     }
 }

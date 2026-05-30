@@ -41,6 +41,7 @@ impl StyleSpec {
 
 #[derive(Debug, Clone)]
 pub struct Theme {
+    pub syntax_colors: bool,
     pub normal: StyleSpec,
     pub heading: [StyleSpec; 6],
     pub emphasis: StyleSpec,
@@ -87,16 +88,18 @@ impl Theme {
             StyleKind::HorizontalRule => self.horizontal_rule,
             StyleKind::SearchMatch => self.search_match,
             StyleKind::Dim => self.dim,
-            StyleKind::Syntax(r, g, b) => StyleSpec {
+            StyleKind::Syntax(r, g, b) if self.syntax_colors => StyleSpec {
                 fg: Some(ColorSpec::Rgb(r, g, b)),
                 ..self.code_block
             },
+            StyleKind::Syntax(_, _, _) => self.code_block,
         }
     }
 
     fn dark() -> Self {
         let normal = StyleSpec::plain();
         Self {
+            syntax_colors: true,
             normal,
             heading: [
                 StyleSpec {
@@ -206,6 +209,7 @@ impl Theme {
     fn mono() -> Self {
         let normal = StyleSpec::plain();
         Self {
+            syntax_colors: false,
             normal,
             heading: [StyleSpec {
                 bold: true,
@@ -251,5 +255,16 @@ impl Theme {
                 ..normal
             },
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mono_theme_suppresses_syntax_colors() {
+        let theme = Theme::named("mono").unwrap();
+        assert_eq!(theme.style_for(StyleKind::Syntax(1, 2, 3)).fg, None);
     }
 }

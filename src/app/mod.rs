@@ -47,7 +47,7 @@ pub fn run_viewer(
         if event::poll(std::time::Duration::from_millis(200))? {
             let ev = event::read()?;
             if matches!(ev, Event::Resize(_, _)) {
-                app.relayout_for_width(terminal.size()?.width as usize);
+                app.request_relayout();
             }
             if events::handle_event(&mut app, ev)? {
                 break;
