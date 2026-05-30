@@ -55,6 +55,7 @@ fn to_color(color: ColorSpec) -> Color {
         ColorSpec::Cyan => Color::Cyan,
         ColorSpec::White => Color::White,
         ColorSpec::Gray => Color::Gray,
+        ColorSpec::Rgb(r, g, b) => Color::Rgb(r, g, b),
     }
 }
 

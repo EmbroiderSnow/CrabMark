@@ -62,6 +62,7 @@ pub enum StyleKind {
     HorizontalRule,
     SearchMatch,
     Dim,
+    Syntax(u8, u8, u8),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

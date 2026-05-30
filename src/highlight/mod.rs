@@ -52,7 +52,12 @@ impl Highlighter {
             .map_err(|err| CrabError::Highlight(err.to_string()))?;
         Ok(ranges
             .into_iter()
-            .map(|(_, text)| RenderSpan::new(text, StyleKind::CodeBlock))
+            .map(|(style, text)| {
+                RenderSpan::new(
+                    text,
+                    StyleKind::Syntax(style.foreground.r, style.foreground.g, style.foreground.b),
+                )
+            })
             .collect())
     }
 }

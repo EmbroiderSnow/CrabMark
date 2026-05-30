@@ -11,6 +11,7 @@ pub enum ColorSpec {
     Cyan,
     White,
     Gray,
+    Rgb(u8, u8, u8),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -86,6 +87,10 @@ impl Theme {
             StyleKind::HorizontalRule => self.horizontal_rule,
             StyleKind::SearchMatch => self.search_match,
             StyleKind::Dim => self.dim,
+            StyleKind::Syntax(r, g, b) => StyleSpec {
+                fg: Some(ColorSpec::Rgb(r, g, b)),
+                ..self.code_block
+            },
         }
     }
 

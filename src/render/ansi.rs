@@ -50,10 +50,10 @@ fn ansi_prefix(style: StyleSpec) -> String {
         codes.push("7".to_string());
     }
     if let Some(fg) = style.fg {
-        codes.push(color_code(fg, false).to_string());
+        codes.push(color_code(fg, false));
     }
     if let Some(bg) = style.bg {
-        codes.push(color_code(bg, true).to_string());
+        codes.push(color_code(bg, true));
     }
     if codes.is_empty() {
         String::new()
@@ -62,9 +62,9 @@ fn ansi_prefix(style: StyleSpec) -> String {
     }
 }
 
-fn color_code(color: ColorSpec, background: bool) -> u8 {
+fn color_code(color: ColorSpec, background: bool) -> String {
     let base = if background { 40 } else { 30 };
-    match color {
+    let code = match color {
         ColorSpec::Black => base,
         ColorSpec::Red => base + 1,
         ColorSpec::Green => base + 2,
@@ -80,7 +80,12 @@ fn color_code(color: ColorSpec, background: bool) -> u8 {
                 90
             }
         }
-    }
+        ColorSpec::Rgb(r, g, b) => {
+            let prefix = if background { 48 } else { 38 };
+            return format!("{prefix};2;{r};{g};{b}");
+        }
+    };
+    code.to_string()
 }
 
 #[allow(dead_code)]
