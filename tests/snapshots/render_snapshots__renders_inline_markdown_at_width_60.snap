@@ -1,0 +1,7 @@
+---
+source: tests/render_snapshots.rs
+assertion_line: 27
+expression: "render(include_str!(\"fixtures/inline.md\"), 60)"
+---
+This has emphasis, strong, strike, `code`, Rust 
+(https://rust-lang.org), and [image: alt] img.png.

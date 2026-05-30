@@ -1,0 +1,11 @@
+---
+source: tests/render_snapshots.rs
+assertion_line: 32
+expression: "render(include_str!(\"fixtures/table.md\"), 44)"
+---
+┌────────┬─────────────────┬────────┐
+│ Name   │   Description   │   Done │
+├────────┼─────────────────┼────────┤
+│ parser │ parse markdown  │    yes │
+│ layout │ custom wrapping │ mostly │
+└────────┴─────────────────┴────────┘

@@ -1,0 +1,439 @@
+pub mod code;
+pub mod table;
+pub mod width;
+pub mod wrap;
+
+use crate::{
+    highlight::Highlighter,
+    markdown::{
+        ast::{Block, Document, Inline, ListItem, TableAlignment},
+        plain,
+    },
+};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LayoutDocument {
+    pub lines: Vec<RenderLine>,
+    pub toc: Vec<TocItem>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RenderLine {
+    pub spans: Vec<RenderSpan>,
+    pub source: LineSource,
+}
+
+impl RenderLine {
+    pub fn plain_text(&self) -> String {
+        self.spans.iter().map(|span| span.text.as_str()).collect()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RenderSpan {
+    pub text: String,
+    pub style: StyleKind,
+}
+
+impl RenderSpan {
+    pub fn new(text: impl Into<String>, style: StyleKind) -> Self {
+        Self {
+            text: text.into(),
+            style,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StyleKind {
+    Normal,
+    Heading(u8),
+    Emphasis,
+    Strong,
+    Strikethrough,
+    InlineCode,
+    Link,
+    Image,
+    QuoteMarker,
+    CodeBlock,
+    CodeBorder,
+    TableBorder,
+    TableHeader,
+    HorizontalRule,
+    SearchMatch,
+    Dim,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LineSource {
+    Block,
+    Heading { level: u8, title: String },
+    Code,
+    Table,
+    Separator,
+    Blank,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TocItem {
+    pub level: u8,
+    pub title: String,
+    pub line_index: usize,
+}
+
+#[derive(Debug, Clone)]
+pub struct LayoutOptions {
+    pub width: usize,
+    pub theme_name: String,
+    pub highlight_code: bool,
+    pub wrap_code: bool,
+    pub show_link_urls: bool,
+    pub table_strategy: TableStrategy,
+}
+
+impl LayoutOptions {
+    pub fn for_test_width(width: usize) -> Self {
+        Self {
+            width,
+            theme_name: "mono".to_string(),
+            highlight_code: false,
+            wrap_code: true,
+            show_link_urls: true,
+            table_strategy: TableStrategy::WrapCells,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TableStrategy {
+    WrapCells,
+    TruncateCells,
+}
+
+pub fn layout_document(
+    doc: &Document,
+    options: &LayoutOptions,
+    highlighter: Option<&Highlighter>,
+) -> LayoutDocument {
+    let mut builder = LayoutBuilder {
+        options,
+        highlighter,
+        lines: Vec::new(),
+        toc: Vec::new(),
+    };
+    for block in &doc.blocks {
+        builder.block(block);
+    }
+    while matches!(
+        builder.lines.last().map(|line| &line.source),
+        Some(LineSource::Blank)
+    ) {
+        builder.lines.pop();
+    }
+    LayoutDocument {
+        lines: builder.lines,
+        toc: builder.toc,
+    }
+}
+
+struct LayoutBuilder<'a> {
+    options: &'a LayoutOptions,
+    highlighter: Option<&'a Highlighter>,
+    lines: Vec<RenderLine>,
+    toc: Vec<TocItem>,
+}
+
+impl LayoutBuilder<'_> {
+    fn block(&mut self, block: &Block) {
+        match block {
+            Block::Heading { level, content } => self.heading(*level, content),
+            Block::Paragraph { content } => {
+                self.wrap_inlines(content, 0, 0, LineSource::Block);
+                self.blank();
+            }
+            Block::List {
+                ordered,
+                start,
+                items,
+            } => self.list(*ordered, *start, items),
+            Block::BlockQuote { blocks } => self.blockquote(blocks),
+            Block::CodeBlock { language, code } => self.code(language.as_deref(), code),
+            Block::Table {
+                alignments,
+                headers,
+                rows,
+            } => {
+                self.lines.extend(table::layout_table(
+                    alignments,
+                    headers,
+                    rows,
+                    self.options.width,
+                    self.options.table_strategy,
+                ));
+                self.blank();
+            }
+            Block::HorizontalRule => {
+                self.lines.push(RenderLine {
+                    spans: vec![RenderSpan::new(
+                        width::repeat_to_width("─", self.options.width),
+                        StyleKind::HorizontalRule,
+                    )],
+                    source: LineSource::Separator,
+                });
+                self.blank();
+            }
+            Block::Html(html) => {
+                self.wrap_text(html, StyleKind::Dim, 0, 0, LineSource::Block);
+                self.blank();
+            }
+        }
+    }
+
+    fn heading(&mut self, level: u8, content: &[Inline]) {
+        if !self.lines.is_empty()
+            && !matches!(
+                self.lines.last().map(|line| &line.source),
+                Some(LineSource::Blank)
+            )
+        {
+            self.blank();
+        }
+        let title = plain::inlines_text(content);
+        let line_index = self.lines.len();
+        self.toc.push(TocItem {
+            level,
+            title: title.clone(),
+            line_index,
+        });
+        if level == 1 {
+            self.lines.push(RenderLine {
+                spans: inline_spans(
+                    content,
+                    StyleKind::Heading(level),
+                    self.options.show_link_urls,
+                ),
+                source: LineSource::Heading {
+                    level,
+                    title: title.clone(),
+                },
+            });
+            self.lines.push(RenderLine {
+                spans: vec![RenderSpan::new(
+                    width::repeat_to_width(
+                        "━",
+                        width::display_width(&title).min(self.options.width),
+                    ),
+                    StyleKind::Heading(level),
+                )],
+                source: LineSource::Separator,
+            });
+        } else {
+            let mut spans = vec![RenderSpan::new(
+                format!("{} ", "#".repeat(usize::from(level))),
+                StyleKind::Heading(level),
+            )];
+            spans.extend(inline_spans(
+                content,
+                StyleKind::Heading(level),
+                self.options.show_link_urls,
+            ));
+            self.lines.push(RenderLine {
+                spans,
+                source: LineSource::Heading { level, title },
+            });
+        }
+        self.blank();
+    }
+
+    fn list(&mut self, ordered: bool, start: Option<u64>, items: &[ListItem]) {
+        for (index, item) in items.iter().enumerate() {
+            let marker = match item.checked {
+                Some(true) => "[x] ".to_string(),
+                Some(false) => "[ ] ".to_string(),
+                None if ordered => format!("{}. ", start.unwrap_or(1) + index as u64),
+                None => "- ".to_string(),
+            };
+            let indent = width::display_width(&marker);
+            if item.blocks.is_empty() {
+                self.lines.push(RenderLine {
+                    spans: vec![RenderSpan::new(marker, StyleKind::Normal)],
+                    source: LineSource::Block,
+                });
+                continue;
+            }
+            for (block_index, block) in item.blocks.iter().enumerate() {
+                match block {
+                    Block::Paragraph { content } => {
+                        let mut spans = if block_index == 0 {
+                            vec![RenderSpan::new(marker.clone(), StyleKind::Normal)]
+                        } else {
+                            vec![RenderSpan::new(" ".repeat(indent), StyleKind::Normal)]
+                        };
+                        spans.extend(inline_spans(
+                            content,
+                            StyleKind::Normal,
+                            self.options.show_link_urls,
+                        ));
+                        self.lines.extend(wrap::wrap_styled_spans(
+                            &spans,
+                            self.options.width,
+                            0,
+                            indent,
+                            LineSource::Block,
+                        ));
+                    }
+                    other => self.block(other),
+                }
+            }
+        }
+        self.blank();
+    }
+
+    fn blockquote(&mut self, blocks: &[Block]) {
+        let nested = layout_document(
+            &Document {
+                blocks: blocks.to_vec(),
+            },
+            &LayoutOptions {
+                width: self.options.width.saturating_sub(2).max(1),
+                ..self.options.clone()
+            },
+            self.highlighter,
+        );
+        for line in nested.lines {
+            let mut spans = vec![RenderSpan::new("│ ", StyleKind::QuoteMarker)];
+            spans.extend(line.spans);
+            self.lines.push(RenderLine {
+                spans,
+                source: LineSource::Block,
+            });
+        }
+        self.blank();
+    }
+
+    fn code(&mut self, language: Option<&str>, code: &str) {
+        self.lines.extend(code::layout_code_block(
+            language,
+            code,
+            self.options.width,
+            self.options.wrap_code,
+            self.options
+                .highlight_code
+                .then_some(())
+                .and(self.highlighter),
+        ));
+        self.blank();
+    }
+
+    fn wrap_inlines(
+        &mut self,
+        content: &[Inline],
+        initial_indent: usize,
+        subsequent_indent: usize,
+        source: LineSource,
+    ) {
+        let spans = inline_spans(content, StyleKind::Normal, self.options.show_link_urls);
+        self.lines.extend(wrap::wrap_styled_spans(
+            &spans,
+            self.options.width,
+            initial_indent,
+            subsequent_indent,
+            source,
+        ));
+    }
+
+    fn wrap_text(
+        &mut self,
+        text: &str,
+        style: StyleKind,
+        initial_indent: usize,
+        subsequent_indent: usize,
+        source: LineSource,
+    ) {
+        self.lines.extend(wrap::wrap_styled_spans(
+            &[RenderSpan::new(text, style)],
+            self.options.width,
+            initial_indent,
+            subsequent_indent,
+            source,
+        ));
+    }
+
+    fn blank(&mut self) {
+        if !matches!(
+            self.lines.last().map(|line| &line.source),
+            Some(LineSource::Blank)
+        ) {
+            self.lines.push(RenderLine {
+                spans: Vec::new(),
+                source: LineSource::Blank,
+            });
+        }
+    }
+}
+
+pub fn inline_spans(
+    inlines: &[Inline],
+    inherited: StyleKind,
+    show_link_urls: bool,
+) -> Vec<RenderSpan> {
+    let mut spans = Vec::new();
+    for inline in inlines {
+        match inline {
+            Inline::Text(text) => spans.push(RenderSpan::new(text, inherited)),
+            Inline::Emphasis(children) => {
+                spans.extend(inline_spans(children, StyleKind::Emphasis, show_link_urls))
+            }
+            Inline::Strong(children) => {
+                spans.extend(inline_spans(children, StyleKind::Strong, show_link_urls))
+            }
+            Inline::Strikethrough(children) => {
+                spans.extend(inline_spans(
+                    children,
+                    StyleKind::Strikethrough,
+                    show_link_urls,
+                ));
+            }
+            Inline::Code(code) => {
+                spans.push(RenderSpan::new(format!("`{code}`"), StyleKind::InlineCode))
+            }
+            Inline::Link { label, url } => {
+                spans.extend(inline_spans(label, StyleKind::Link, show_link_urls));
+                if show_link_urls && !url.is_empty() {
+                    spans.push(RenderSpan::new(format!(" ({url})"), StyleKind::Dim));
+                }
+            }
+            Inline::Image { alt, url } => {
+                let suffix = if url.is_empty() {
+                    String::new()
+                } else {
+                    format!(" {url}")
+                };
+                spans.push(RenderSpan::new(
+                    format!("[image: {alt}]{suffix}"),
+                    StyleKind::Image,
+                ));
+            }
+            Inline::SoftBreak => spans.push(RenderSpan::new(" ", inherited)),
+            Inline::HardBreak => spans.push(RenderSpan::new("\n", inherited)),
+        }
+    }
+    spans
+}
+
+pub fn align_text(text: &str, alignment: TableAlignment, width: usize) -> String {
+    let text_width = width::display_width(text);
+    if text_width >= width {
+        return text.to_string();
+    }
+    let pad = width - text_width;
+    match alignment {
+        TableAlignment::Right => format!("{}{}", " ".repeat(pad), text),
+        TableAlignment::Center => {
+            let left = pad / 2;
+            let right = pad - left;
+            format!("{}{}{}", " ".repeat(left), text, " ".repeat(right))
+        }
+        TableAlignment::Left | TableAlignment::None => format!("{}{}", text, " ".repeat(pad)),
+    }
+}
