@@ -232,8 +232,34 @@ impl LayoutBuilder<'_> {
                 )],
                 source: LineSource::Separator,
             });
+        } else if level == 2 {
+            let spans = inline_spans(
+                content,
+                StyleKind::Heading(level),
+                self.options.show_link_urls,
+            );
+            self.lines.extend(wrap::wrap_styled_spans(
+                &spans,
+                self.options.width,
+                0,
+                0,
+                LineSource::Heading {
+                    level,
+                    title: title.clone(),
+                },
+            ));
+            self.lines.push(RenderLine {
+                spans: vec![RenderSpan::new(
+                    width::repeat_to_width(
+                        "─",
+                        width::display_width(&title).min(self.options.width),
+                    ),
+                    StyleKind::Heading(level),
+                )],
+                source: LineSource::Separator,
+            });
         } else {
-            let prefix = format!("{} ", "#".repeat(usize::from(level)));
+            let prefix = "› ".to_string();
             let indent = width::display_width(&prefix);
             let mut spans = vec![RenderSpan::new(prefix, StyleKind::Heading(level))];
             spans.extend(inline_spans(
@@ -462,5 +488,20 @@ mod tests {
             .iter()
             .all(|line| width::display_width(&line.plain_text()) <= 24));
         assert!(layout.lines.len() > 1);
+    }
+
+    #[test]
+    fn second_level_heading_renders_without_markdown_prefix() {
+        let doc = parse_markdown("## Items").unwrap();
+        let layout = layout_document(&doc, &LayoutOptions::for_test_width(30), None);
+        let rendered = layout
+            .lines
+            .iter()
+            .map(RenderLine::plain_text)
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(rendered.contains("Items"));
+        assert!(!rendered.contains("## Items"));
+        assert!(rendered.contains("─────"));
     }
 }
