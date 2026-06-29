@@ -2,3 +2,6 @@
 /.idea/
 /.vscode/
 *.tmp
+./AGENTS.md
+/AGENTS.md
+/crabmark_project_design.md
