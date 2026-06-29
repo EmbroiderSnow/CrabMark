@@ -28,6 +28,16 @@ pub struct AppState {
     pub show_help: bool,
     pub toc_index: usize,
     pub relayout_requested: bool,
+    pub content_viewport: Option<ContentViewport>,
+    pub status_message: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ContentViewport {
+    pub x: u16,
+    pub y: u16,
+    pub width: u16,
+    pub height: u16,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -77,6 +87,8 @@ impl AppState {
             show_help: false,
             toc_index: 0,
             relayout_requested: false,
+            content_viewport: None,
+            status_message: None,
         }
     }
 
@@ -119,6 +131,33 @@ impl AppState {
         self.relayout_requested = true;
     }
 
+    pub fn set_content_viewport(&mut self, viewport: ContentViewport) {
+        self.content_viewport = Some(viewport);
+    }
+
+    pub fn link_at(&self, column: u16, row: u16) -> Option<String> {
+        let viewport = self.content_viewport?;
+        if column < viewport.x
+            || row < viewport.y
+            || column >= viewport.x.saturating_add(viewport.width)
+            || row >= viewport.y.saturating_add(viewport.height)
+        {
+            return None;
+        }
+        let line_index = self.scroll + usize::from(row - viewport.y);
+        let line = self.layout.lines.get(line_index)?;
+        let target_column = usize::from(column - viewport.x);
+        let mut cursor = 0usize;
+        for span in &line.spans {
+            let span_width = crate::layout::width::display_width(&span.text);
+            if target_column >= cursor && target_column < cursor + span_width {
+                return span.link_url.clone();
+            }
+            cursor += span_width;
+        }
+        None
+    }
+
     pub fn reload(&mut self) -> Result<(), CrabError> {
         self.source =
             fs::read_to_string(&self.file_path).map_err(|source| CrabError::ReadFile {
@@ -149,5 +188,35 @@ impl AppState {
         if let Some(item) = self.layout.toc.get(self.toc_index) {
             self.scroll = item.line_index.min(self.max_scroll());
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{highlight::Highlighter, markdown::parse::parse_markdown, theme::Theme};
+
+    #[test]
+    fn finds_link_at_viewport_coordinate() {
+        let document = parse_markdown("[Rust](https://www.rust-lang.org)").unwrap();
+        let mut app = AppState::new(
+            "/tmp/readme.md".into(),
+            String::new(),
+            document,
+            LayoutOptions::for_test_width(80),
+            Theme::named("mono").unwrap(),
+            Highlighter::new(),
+            false,
+        );
+        app.set_content_viewport(ContentViewport {
+            x: 1,
+            y: 1,
+            width: 80,
+            height: 10,
+        });
+        assert_eq!(
+            app.link_at(1, 1).as_deref(),
+            Some("https://www.rust-lang.org")
+        );
     }
 }

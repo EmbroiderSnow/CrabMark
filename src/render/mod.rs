@@ -1,4 +1,5 @@
 pub mod ansi;
+pub mod image;
 pub mod tui;
 
 use crate::{error::CrabError, layout::LayoutDocument};

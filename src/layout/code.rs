@@ -106,7 +106,7 @@ fn truncate_spans_with_ellipsis(spans: &[RenderSpan], max_width: usize) -> Vec<R
         if !chunk.is_empty() {
             used += width::display_width(&chunk);
             ellipsis_style = span.style;
-            out.push(RenderSpan::new(chunk, span.style));
+            out.push(span.with_text(chunk));
         }
     }
     out.push(RenderSpan::new("…", ellipsis_style));

@@ -33,6 +33,14 @@ impl RenderLine {
 pub struct RenderSpan {
     pub text: String,
     pub style: StyleKind,
+    pub link_url: Option<String>,
+    pub image: Option<RenderImage>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RenderImage {
+    pub alt: String,
+    pub url: String,
 }
 
 impl RenderSpan {
@@ -40,7 +48,33 @@ impl RenderSpan {
         Self {
             text: text.into(),
             style,
+            link_url: None,
+            image: None,
         }
+    }
+
+    pub fn with_text(&self, text: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            style: self.style,
+            link_url: self.link_url.clone(),
+            image: self.image.clone(),
+        }
+    }
+
+    pub fn with_style(mut self, style: StyleKind) -> Self {
+        self.style = style;
+        self
+    }
+
+    pub fn with_link_url(mut self, url: impl Into<String>) -> Self {
+        self.link_url = Some(url.into());
+        self
+    }
+
+    pub fn with_image(mut self, image: RenderImage) -> Self {
+        self.image = Some(image);
+        self
     }
 }
 
@@ -431,9 +465,15 @@ pub fn inline_spans(
                 spans.push(RenderSpan::new(format!("`{code}`"), StyleKind::InlineCode))
             }
             Inline::Link { label, url } => {
-                spans.extend(inline_spans(label, StyleKind::Link, show_link_urls));
+                let mut label_spans = inline_spans(label, StyleKind::Link, show_link_urls);
+                for span in &mut label_spans {
+                    span.link_url = Some(url.clone());
+                }
+                spans.extend(label_spans);
                 if show_link_urls && !url.is_empty() {
-                    spans.push(RenderSpan::new(format!(" ({url})"), StyleKind::Dim));
+                    spans.push(
+                        RenderSpan::new(format!(" ({url})"), StyleKind::Dim).with_link_url(url),
+                    );
                 }
             }
             Inline::Image { alt, url } => {
@@ -442,10 +482,13 @@ pub fn inline_spans(
                 } else {
                     format!(" {url}")
                 };
-                spans.push(RenderSpan::new(
-                    format!("[image: {alt}]{suffix}"),
-                    StyleKind::Image,
-                ));
+                spans.push(
+                    RenderSpan::new(format!("[image: {alt}]{suffix}"), StyleKind::Image)
+                        .with_image(RenderImage {
+                            alt: alt.clone(),
+                            url: url.clone(),
+                        }),
+                );
             }
             Inline::SoftBreak => spans.push(RenderSpan::new(" ", inherited)),
             Inline::HardBreak => spans.push(RenderSpan::new("\n", inherited)),
@@ -503,5 +546,46 @@ mod tests {
         assert!(rendered.contains("Items"));
         assert!(!rendered.contains("## Items"));
         assert!(rendered.contains("─────"));
+    }
+
+    #[test]
+    fn link_spans_carry_click_metadata() {
+        let doc = parse_markdown("[Rust](https://www.rust-lang.org)").unwrap();
+        let layout = layout_document(&doc, &LayoutOptions::for_test_width(40), None);
+        assert!(layout
+            .lines
+            .iter()
+            .flat_map(|line| &line.spans)
+            .any(|span| {
+                span.text.contains("Rust")
+                    && span.link_url.as_deref() == Some("https://www.rust-lang.org")
+            }));
+    }
+
+    #[test]
+    fn image_spans_carry_terminal_image_metadata() {
+        let doc = parse_markdown("![Ferris](ferris.png)").unwrap();
+        let layout = layout_document(&doc, &LayoutOptions::for_test_width(40), None);
+        let image = layout
+            .lines
+            .iter()
+            .flat_map(|line| &line.spans)
+            .find_map(|span| span.image.as_ref())
+            .unwrap();
+        assert_eq!(image.alt, "Ferris");
+        assert_eq!(image.url, "ferris.png");
+    }
+
+    #[test]
+    fn wrapped_image_fallback_keeps_single_image_metadata() {
+        let doc = parse_markdown("![A very long alt text](a/very/long/path/image.png)").unwrap();
+        let layout = layout_document(&doc, &LayoutOptions::for_test_width(12), None);
+        let image_span_count = layout
+            .lines
+            .iter()
+            .flat_map(|line| &line.spans)
+            .filter(|span| span.image.is_some())
+            .count();
+        assert_eq!(image_span_count, 1);
     }
 }

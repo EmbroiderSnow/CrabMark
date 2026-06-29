@@ -13,6 +13,8 @@ fn render(input: &str, width: usize) -> String {
     let renderer = AnsiRenderer {
         theme: Theme::named("mono").unwrap(),
         plain: true,
+        image_base_dir: None,
+        render_images: false,
     };
     renderer.render(&layout).unwrap()
 }

@@ -1,4 +1,5 @@
 pub mod events;
+pub mod link;
 pub mod presentation;
 pub mod search;
 pub mod state;
@@ -7,7 +8,7 @@ pub mod ui;
 use std::path::PathBuf;
 
 use crossterm::{
-    event::{self, Event},
+    event::{self, DisableMouseCapture, EnableMouseCapture, Event},
     execute,
     terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen},
 };
@@ -62,7 +63,7 @@ struct TerminalGuard;
 impl TerminalGuard {
     fn enter() -> Result<Self, CrabError> {
         enable_raw_mode()?;
-        execute!(std::io::stdout(), EnterAlternateScreen)?;
+        execute!(std::io::stdout(), EnterAlternateScreen, EnableMouseCapture)?;
         Ok(Self)
     }
 }
@@ -70,6 +71,6 @@ impl TerminalGuard {
 impl Drop for TerminalGuard {
     fn drop(&mut self) {
         let _ = disable_raw_mode();
-        let _ = execute!(std::io::stdout(), LeaveAlternateScreen);
+        let _ = execute!(std::io::stdout(), DisableMouseCapture, LeaveAlternateScreen);
     }
 }

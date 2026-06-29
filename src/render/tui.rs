@@ -79,23 +79,17 @@ pub fn search_line(line: &RenderLine, ranges: &[(usize, usize)]) -> RenderLine {
             let local_start = range_start.saturating_sub(global_start);
             let local_end = (*range_end).min(span_end) - global_start;
             if local_start > local_cursor {
-                spans.push(crate::layout::RenderSpan::new(
-                    &span.text[local_cursor..local_start],
-                    span.style,
-                ));
+                spans.push(span.with_text(&span.text[local_cursor..local_start]));
             }
-            spans.push(crate::layout::RenderSpan::new(
-                &span.text[local_start..local_end],
-                StyleKind::SearchMatch,
-            ));
+            spans.push(
+                span.with_text(&span.text[local_start..local_end])
+                    .with_style(StyleKind::SearchMatch),
+            );
             local_cursor = local_end;
         }
 
         if local_cursor < span.text.len() {
-            spans.push(crate::layout::RenderSpan::new(
-                &span.text[local_cursor..],
-                span.style,
-            ));
+            spans.push(span.with_text(&span.text[local_cursor..]));
         }
         global_start = span_end;
     }

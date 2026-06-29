@@ -57,6 +57,8 @@ fn run(args: Args) -> anyhow::Result<()> {
         let renderer = AnsiRenderer {
             theme,
             plain: args.plain,
+            image_base_dir: args.file.parent().map(std::path::Path::to_path_buf),
+            render_images: args.stdout && !args.plain,
         };
         let output = renderer.render(&layout)?;
         std::io::stdout()

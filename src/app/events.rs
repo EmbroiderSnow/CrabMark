@@ -1,16 +1,31 @@
-use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::{
+    Event, KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
+};
 
 use crate::error::CrabError;
 
-use super::state::{AppState, Focus};
+use super::{
+    link,
+    state::{AppState, Focus},
+};
 
 pub fn handle_event(app: &mut AppState, event: Event) -> Result<bool, CrabError> {
-    let Event::Key(key) = event else {
-        return Ok(false);
-    };
-    if app.search.active {
-        return handle_search_input(app, key);
+    match event {
+        Event::Key(key) => {
+            if app.search.active {
+                return handle_search_input(app, key);
+            }
+            handle_key_event(app, key)
+        }
+        Event::Mouse(mouse) => {
+            handle_mouse_event(app, mouse);
+            Ok(false)
+        }
+        _ => Ok(false),
     }
+}
+
+fn handle_key_event(app: &mut AppState, key: KeyEvent) -> Result<bool, CrabError> {
     match key.code {
         KeyCode::Char('q') | KeyCode::Esc => return Ok(true),
         KeyCode::Down | KeyCode::Char('j') if app.focus == Focus::Toc => {
@@ -58,6 +73,23 @@ pub fn handle_event(app: &mut AppState, event: Event) -> Result<bool, CrabError>
         _ => {}
     }
     Ok(false)
+}
+
+fn handle_mouse_event(app: &mut AppState, mouse: MouseEvent) {
+    let MouseEventKind::Down(MouseButton::Left) = mouse.kind else {
+        return;
+    };
+    if !mouse.modifiers.contains(KeyModifiers::CONTROL) {
+        return;
+    }
+    let Some(raw_url) = app.link_at(mouse.column, mouse.row) else {
+        return;
+    };
+    let resolved = link::resolve_url(&raw_url, &app.file_path);
+    match link::open_url(&resolved) {
+        Ok(()) => app.status_message = Some(format!("Opened {raw_url}")),
+        Err(err) => app.status_message = Some(format!("Failed to open {raw_url}: {err}")),
+    }
 }
 
 fn handle_search_input(app: &mut AppState, key: KeyEvent) -> Result<bool, CrabError> {

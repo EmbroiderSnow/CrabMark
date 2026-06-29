@@ -1,14 +1,18 @@
+use std::path::PathBuf;
+
 use crate::{
     error::CrabError,
     layout::{LayoutDocument, StyleKind},
     theme::{ColorSpec, StyleSpec, Theme},
 };
 
-use super::Renderer;
+use super::{image, Renderer};
 
 pub struct AnsiRenderer {
     pub theme: Theme,
     pub plain: bool,
+    pub image_base_dir: Option<PathBuf>,
+    pub render_images: bool,
 }
 
 impl Renderer for AnsiRenderer {
@@ -21,6 +25,16 @@ impl Renderer for AnsiRenderer {
                 if self.plain {
                     out.push_str(&span.text);
                 } else {
+                    if self.render_images {
+                        if let Some(render_image) = &span.image {
+                            if let Some(sequence) = image::render_image_for_terminal(
+                                render_image,
+                                self.image_base_dir.as_deref(),
+                            ) {
+                                out.push_str(&sequence);
+                            }
+                        }
+                    }
                     out.push_str(&ansi_prefix(self.theme.style_for(span.style)));
                     out.push_str(&span.text);
                     out.push_str("\x1b[0m");

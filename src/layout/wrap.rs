@@ -30,6 +30,7 @@ pub fn wrap_styled_spans(
     push_indent(&mut current, &mut current_width, first_line);
 
     for span in spans {
+        let mut image = span.image.clone();
         for token in tokenize(&span.text) {
             match token.as_str() {
                 "\n" => {
@@ -40,7 +41,7 @@ pub fn wrap_styled_spans(
                 }
                 text if text.chars().all(char::is_whitespace) => {
                     if !at_line_start && current_width < width {
-                        current.push(RenderSpan::new(" ", span.style));
+                        current.push(span_piece(span, " ", &mut image));
                         current_width += 1;
                     }
                 }
@@ -50,7 +51,7 @@ pub fn wrap_styled_spans(
                         let available = width.saturating_sub(current_width).max(1);
                         let rest_width = width::display_width(rest);
                         if current_width + rest_width <= width {
-                            current.push(RenderSpan::new(rest, span.style));
+                            current.push(span_piece(span, rest, &mut image));
                             current_width += rest_width;
                             at_line_start = false;
                             break;
@@ -73,7 +74,7 @@ pub fn wrap_styled_spans(
                             break;
                         }
                         let chunk_width = width::display_width(chunk);
-                        current.push(RenderSpan::new(chunk, span.style));
+                        current.push(span_piece(span, chunk, &mut image));
                         current_width += chunk_width;
                         let consumed = chunk.len();
                         rest = &rest[consumed..];
@@ -103,6 +104,12 @@ pub fn wrap_styled_spans(
         });
     }
     lines
+}
+
+fn span_piece(span: &RenderSpan, text: &str, image: &mut Option<super::RenderImage>) -> RenderSpan {
+    let mut piece = span.with_text(text);
+    piece.image = image.take();
+    piece
 }
 
 fn finish_line(

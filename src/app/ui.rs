@@ -8,7 +8,7 @@ use ratatui::{
 
 use crate::render::tui::{search_line, to_tui_line};
 
-use super::state::AppState;
+use super::state::{AppState, ContentViewport};
 
 pub fn draw(frame: &mut Frame<'_>, app: &mut AppState) {
     let area = frame.area();
@@ -50,6 +50,7 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut AppState) {
     if app.relayout_requested || app.options.width != content_width {
         app.relayout_for_width(content_width);
     }
+    app.set_content_viewport(content_viewport(body_chunks[1]));
     draw_content(frame, app, body_chunks[1]);
     draw_status(frame, app, chunks[2]);
     if app.show_help {
@@ -115,7 +116,7 @@ fn draw_status(frame: &mut Frame<'_>, app: &AppState, area: Rect) {
             app.search.query
         )
     } else {
-        String::new()
+        app.status_message.clone().unwrap_or_default()
     };
     frame.render_widget(Paragraph::new(search), area);
 }
@@ -140,4 +141,13 @@ fn centered_rect(width: u16, height: u16, area: Rect) -> Rect {
     let x = area.x + area.width.saturating_sub(width) / 2;
     let y = area.y + area.height.saturating_sub(height) / 2;
     Rect::new(x, y, width.min(area.width), height.min(area.height))
+}
+
+fn content_viewport(area: Rect) -> ContentViewport {
+    ContentViewport {
+        x: area.x.saturating_add(1),
+        y: area.y.saturating_add(1),
+        width: area.width.saturating_sub(2),
+        height: area.height.saturating_sub(2),
+    }
 }

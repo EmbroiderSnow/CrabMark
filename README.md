@@ -13,7 +13,8 @@ Markdown -> pulldown-cmark events -> custom Document IR -> LayoutDocument -> ANS
 - Block quotes, fenced code blocks, horizontal rules, and tables.
 - Width-aware wrapping with Unicode display width for CJK text.
 - Plain deterministic output, ANSI styled output, interactive Ratatui viewer, and presentation mode.
-- Search, table of contents, reload, help popup, and slide navigation.
+- Search, table of contents, reload, help popup, Ctrl-click links, and slide navigation.
+- Local images can be displayed in terminals that support Kitty or iTerm2 inline image protocols when using ANSI stdout mode.
 
 ## Usage
 
@@ -46,6 +47,7 @@ crabmark <FILE> [--stdout] [--plain] [--present] [--width <WIDTH>]
 | `Tab` | Switch focus |
 | `r` | Reload file |
 | `?` | Help |
+| `Ctrl` + left click on a link | Open the link with the system browser/opener |
 
 Presentation mode uses `Left`, `Right`, `Space`, `Home`, `End`, and `q`.
 
@@ -69,7 +71,7 @@ Snapshot tests render fixed-width plain output. Unit tests cover parser behavior
 
 ## Limitations
 
-CrabMark intentionally does not implement every GitHub Flavored Markdown edge case. It does not render real images, fetch remote resources, or use terminal image protocols. Syntax highlighting currently maps highlighted code into the renderer's code style instead of preserving every syntect color.
+CrabMark intentionally does not implement every GitHub Flavored Markdown edge case. Terminal image rendering is limited to local image paths and terminals that advertise Kitty or iTerm2-compatible inline image support; unsupported terminals and remote image URLs fall back to `[image: alt] url` text. The app does not fetch remote resources.
 
 ## Course Project Highlights
 
