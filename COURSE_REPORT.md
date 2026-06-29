@@ -48,6 +48,10 @@ cargo test
 
 `examples/demo.md` 是主要演示文档，里面包含标题、段落、行内样式、链接、本地猫咪图片、任务列表、有序列表、引用块、Rust 代码块、表格和水平分割线。`examples/assets/cat.jpg` 是一张本地猫图，用来展示图片 fallback 和终端图片协议支持。`examples/slides.md` 则用于演示模式，会按水平分割线拆成一页一页的终端幻灯片。
 
+![CrabMark 默认 TUI 阅读界面](docs/screenshots/01-tui-view.png)
+
+*图 1：默认 TUI 阅读界面，展示标题、段落、链接、本地图片 fallback、列表和代码块。*
+
 在默认 TUI 模式中，用户可以：
 
 - 使用 `j/k` 或方向键滚动。
@@ -63,6 +67,10 @@ cargo test
 ```text
 [image: A tabby cat] assets/cat.jpg
 ```
+
+![CrabMark ANSI stdout 与终端图片展示](docs/screenshots/02-stdout-image.png)
+
+*图 2：ANSI stdout 渲染，本地图片在支持 Kitty/iTerm2 协议的终端中显示；不支持时会回退为可读文本。*
 
 ## 4. 核心架构
 
@@ -184,6 +192,10 @@ cargo run -- examples/slides.md --present
 ```
 
 文档会按水平分割线拆成多张 slide。用户可以用 `Right`、`Space`、`l` 下一页，用 `Left`、`h` 上一页，用 `q` 退出。这个功能让 CrabMark 不只是阅读器，也可以变成一个“终端答辩小助手”。
+
+![CrabMark 演示模式 slide](docs/screenshots/05-presentation.png)
+
+*图 3：演示模式会按水平分割线拆分 Markdown，并在终端中显示页码。*
 
 ### 6.7 终端图片
 
