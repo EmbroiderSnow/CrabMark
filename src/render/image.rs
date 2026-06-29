@@ -1,5 +1,6 @@
 use std::{
     env, fs,
+    io::Cursor,
     path::{Path, PathBuf},
 };
 
@@ -41,10 +42,7 @@ pub fn render_image_escape(
         return None;
     }
     match protocol {
-        ImageProtocol::Kitty => Some(format!(
-            "\x1b_Ga=T,t=f;{}\x1b\\",
-            base64_encode(path.to_string_lossy().as_bytes())
-        )),
+        ImageProtocol::Kitty => render_kitty_image(&path),
         ImageProtocol::Iterm2 => {
             let bytes = fs::read(&path).ok()?;
             let name = path
@@ -58,6 +56,40 @@ pub fn render_image_escape(
             ))
         }
     }
+}
+
+fn render_kitty_image(path: &Path) -> Option<String> {
+    let bytes = fs::read(path).ok()?;
+    let image = image::load_from_memory(&bytes).ok()?;
+    let mut png = Vec::new();
+    image
+        .write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png)
+        .ok()?;
+    Some(kitty_png_escape(&png))
+}
+
+fn kitty_png_escape(png: &[u8]) -> String {
+    const CHUNK_SIZE: usize = 4096;
+    let encoded = base64_encode(png);
+    if encoded.len() <= CHUNK_SIZE {
+        return format!("\x1b_Ga=T,f=100,q=2;{encoded}\x1b\\");
+    }
+
+    let mut out = String::new();
+    let chunks = encoded
+        .as_bytes()
+        .chunks(CHUNK_SIZE)
+        .map(|chunk| std::str::from_utf8(chunk).expect("base64 is valid utf-8"))
+        .collect::<Vec<_>>();
+    for (index, chunk) in chunks.iter().enumerate() {
+        let more = usize::from(index + 1 < chunks.len());
+        if index == 0 {
+            out.push_str(&format!("\x1b_Ga=T,f=100,q=2,m={more};{chunk}\x1b\\"));
+        } else {
+            out.push_str(&format!("\x1b_Gm={more};{chunk}\x1b\\"));
+        }
+    }
+    out
 }
 
 fn resolve_image_path(url: &str, base_dir: Option<&Path>) -> PathBuf {
@@ -112,13 +144,14 @@ mod tests {
     fn renders_kitty_file_escape_for_local_image() {
         let dir = tempfile::tempdir().unwrap();
         let image_path = dir.path().join("pixel.png");
-        fs::write(&image_path, b"not really a png").unwrap();
+        let image = image::RgbaImage::from_pixel(1, 1, image::Rgba([255, 0, 0, 255]));
+        image.save(&image_path).unwrap();
         let image = RenderImage {
             alt: "pixel".to_string(),
             url: "pixel.png".to_string(),
         };
         let escape = render_image_escape(&image, Some(dir.path()), ImageProtocol::Kitty).unwrap();
-        assert!(escape.starts_with("\x1b_Ga=T,t=f;"));
+        assert!(escape.starts_with("\x1b_Ga=T,f=100,q=2"));
         assert!(escape.ends_with("\x1b\\"));
     }
 
