@@ -254,14 +254,8 @@ CrabMark 不是完整的 GitHub Flavored Markdown 实现。它支持课程项目
 
 如果只是把 Markdown 原文读出来，再做几次字符串替换，代码可能很短，但学不到太多。CrabMark 的做法是先把文档变成结构，再把结构变成布局，再把布局交给不同渲染器。这个过程让我更直观地理解了“中间表示”的意义：IR 不是为了让代码显得高级，而是为了让复杂功能有一个可以依靠的中心。
 
-Rust 在这个项目里也很合适。enum 适合表达 Markdown 的多种结构；pattern matching 适合处理不同 block 和 inline；Result 和错误类型让失败路径更明确；模块系统让 parser、layout、render、app 不至于互相缠成一团；测试则保证每次改动之后，小螃蟹没有把自己的腿绊住。
+Rust 在这个项目里也很合适。enum 适合表达 Markdown 的多种结构；pattern matching 适合处理不同 block 和 inline；Result 和错误类型让失败路径更明确；模块系统让 parser、layout、render、app 不至于互相缠成一团。
 
 ## 10. 总结
 
 CrabMark 是一个 Rust 终端 Markdown 渲染器和 TUI 阅读器。它支持 Markdown 解析、自定义文档 IR、宽度感知布局、Plain/ANSI/TUI 渲染、代码高亮、表格、搜索、TOC、演示模式、链接点击和本地终端图片展示。
-
-从课程作业角度看，它展示了 Rust 的核心语法和工程能力；从使用体验角度看，它也确实可以拿来阅读 Markdown、播放 slides、展示 demo。它还不完美，但它已经有了清楚的架构、稳定的测试和明确的边界。
-
-如果要用一句话结束这份报告，我会这样说：
-
-> CrabMark 做的不是“把 Markdown 打印到终端”，而是“让 Markdown 在终端里认真坐好”。
