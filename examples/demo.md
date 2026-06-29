@@ -2,9 +2,11 @@
 
 CrabMark is a **terminal Markdown renderer** written in Rust.
 
-It supports *inline styles*, ~~strikethrough~~, `inline code`, [links](https://www.rust-lang.org), and images:
+It supports *inline styles*, ~~strikethrough~~, `inline code`, [links](https://www.rust-lang.org), and local images:
 
-![Ferris](ferris.png)
+![A tabby cat](assets/cat.jpg)
+
+Image source: [Cat November 2010-1a](https://commons.wikimedia.org/wiki/File:Cat_November_2010-1a.jpg) by Alvesgaspar, CC BY-SA 3.0 / GFDL.
 
 ## Lists
 
